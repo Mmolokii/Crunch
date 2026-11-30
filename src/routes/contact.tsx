@@ -29,7 +29,7 @@ const channels = [
   {
     icon: Mail,
     title: "Email us",
-    body: "support@crunch.myemeris.edu.za",
+    body: "st10452484@myemeris.edu.za",
     note: "Best for account issues and anything involving your data.",
   },
   {
