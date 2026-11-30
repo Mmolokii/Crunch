@@ -112,7 +112,7 @@ Three things email the team; none needs anyone to look first.
 **Setting them up (once):**
 
 1. **Healthchecks.io** (free): create a check named `nightly-sync`, schedule **Cron** `0 2 * * *`, time zone UTC, grace **2 hours**. Add both of us as email integrations. Copy its ping URL into Vercel's Production env as `HEALTHCHECK_SYNC_URL` and redeploy. The next 02:00 run turns the check green.
-2. **UptimeRobot** (free): two HTTP(s) monitors, `https://crunch-taupe.vercel.app/` and `/auth`, every 5 minutes, alerting both of us by email.
+2. **UptimeRobot** (free): two HTTP(s) monitors, `https://crunch-taupe.vercel.app/` and `/auth`, every 5 minutes. Alerts go to Mmoloki only: the free plan allows one alert contact, so Tshiamo needs their own UptimeRobot account to get them too.
 3. **Resend** (free) for the per-calendar detail email: an API key in `RESEND_API_KEY` and our addresses in `SYNC_ALERT_TO`. Until a domain is verified, Resend's test sender only delivers to the account owner's address.
 
 None of them receives student data: Healthchecks gets counts (`total=… ok=… failed=…`), UptimeRobot only our public URLs.
@@ -200,6 +200,8 @@ scripts/backup-db.sh
 Percent-encode the database password in the URI if it has characters like `@`, `/`, `#` or `?`; otherwise the login fails. If a run fails, it leaves no file behind.
 
 It needs `pg_dump` 17 (`brew install libpq`), or Docker, in which case it uses the official `postgres:17` image. It dumps the `public`, `auth` and `supabase_migrations` schemas and encrypts the dump before it touches disk. It then checks the file can be decrypted and read, writes it to `~/CrunchBackups` (owner-only, outside the repo), and deletes encrypted dumps older than 30 days, because they hold personal information. Take one **before every production migration, weekly, and on launch day**. The privacy page tells students backups expire after about 30 days. The cleanup only runs when this script does, so keep to the weekly backup, and delete any copy kept elsewhere on the same schedule. Without the passphrase, a dump can't be restored, so keep it in the team's password manager. `scripts/backup-db.sh --self-test` checks the encryption without touching the database.
+
+The campus Wi-Fi silently drops database traffic, so run backups from another network (a phone hotspot works). The script gives up after 15 seconds if it can't connect (`PGCONNECT_TIMEOUT` changes this) and leaves no file behind, including when it's interrupted.
 
 **Practise it: the restore drill.** A backup nobody has restored is a guess. `scripts/restore-drill.sh` restores the newest dump into the **local** stack (schema rebuilt from `supabase/migrations/`, the same way a replacement project would be), then prints row counts and checks for orphaned rows. It streams the decrypted dump and never writes it to disk.
 

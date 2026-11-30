@@ -12,6 +12,10 @@
 #                             characters like @ / # ?. Never commit it.
 #   BACKUP_PASSPHRASE         long and random; keep it in a password manager.
 #                             Without it a backup can't be restored.
+#   PGCONNECT_TIMEOUT         optional, seconds (default 15). Some networks,
+#                             such as the campus Wi-Fi, silently drop database
+#                             traffic; this makes the script fail instead of
+#                             hanging. Use another network if it times out.
 #
 # Usage:
 #   SUPABASE_DB_URL=... BACKUP_PASSPHRASE=... scripts/backup-db.sh
@@ -54,13 +58,15 @@ if [[ "${1:-}" == "--self-test" ]]; then
 fi
 
 [[ -n "${SUPABASE_DB_URL:-}" ]] || die "set SUPABASE_DB_URL (Supabase → Connect → Session pooler)"
+export PGCONNECT_TIMEOUT="${PGCONNECT_TIMEOUT:-15}"
+[[ "$PGCONNECT_TIMEOUT" =~ ^[0-9]+$ ]] || die "PGCONNECT_TIMEOUT must be a whole number of seconds"
 # Local client tools if installed, otherwise the same tools from the official
 # image (Docker is already needed for local development). Version 17 matches
 # the server; an older pg_dump refuses to dump it.
 if command -v pg_dump >/dev/null && command -v pg_restore >/dev/null; then
   PG_DUMP=(pg_dump) PG_RESTORE=(pg_restore)
 elif command -v docker >/dev/null && docker info >/dev/null 2>&1; then
-  PG_DUMP=(docker run --rm -i postgres:17-alpine pg_dump)
+  PG_DUMP=(docker run --rm -i -e PGCONNECT_TIMEOUT postgres:17-alpine pg_dump)
   PG_RESTORE=(docker run --rm -i postgres:17-alpine pg_restore)
 else
   die "pg_dump not found: brew install libpq && brew link --force libpq, or start Docker"
@@ -73,13 +79,18 @@ file="$OUT_DIR/crunch-$stamp.dump.enc"
 # leaves nothing that the restore drill could pick up as the newest backup.
 partial="$file.partial"
 trap 'rm -f "$partial"' EXIT
+# Ctrl-C, a closed terminal or kill: exit normally so the EXIT trap still runs.
+trap 'exit 130' INT
+trap 'exit 129' HUP
+trap 'exit 143' TERM
 
 # public: the app's data. auth: accounts and identities. supabase_migrations:
 # the migration history. Custom format so pg_restore can restore selectively.
 "${PG_DUMP[@]}" "$SUPABASE_DB_URL" \
   --format=custom --no-owner --no-privileges \
   --schema=public --schema=auth --schema=supabase_migrations \
-  | "${ENC[@]}" -out "$partial"
+  | "${ENC[@]}" -out "$partial" \
+  || die "pg_dump failed; nothing kept. If it timed out, try another network (see PGCONNECT_TIMEOUT above)"
 
 # Prove it can be read back before trusting it.
 "${ENC[@]}" -d -in "$partial" | "${PG_RESTORE[@]}" --list >/dev/null \
