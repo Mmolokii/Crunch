@@ -8,7 +8,9 @@ import { nitro } from "nitro/vite";
 import { defineConfig } from "vite";
 
 export default defineConfig(({ command }) => ({
-  server: { host: "::", port: 8080 },
+  // No `host`: Vite then listens on localhost only. A dev server open to the
+  // network can be attacked by anyone on the same Wi-Fi (CRU-74).
+  server: { port: 8080 },
   resolve: {
     tsconfigPaths: true,
     dedupe: ["react", "react-dom", "react/jsx-runtime", "react/jsx-dev-runtime"],
