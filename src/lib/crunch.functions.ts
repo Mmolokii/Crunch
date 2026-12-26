@@ -251,51 +251,6 @@ export const getMyProfile = createServerFn({ method: "GET" })
     return data;
   });
 
-const notificationPrefsSchema = z.object({
-  heavyWeek: z.boolean(),
-  conflict: z.boolean(),
-  logHours: z.boolean(),
-});
-
-export type NotificationPrefs = z.infer<typeof notificationPrefsSchema>;
-
-const DEFAULT_PREFS: NotificationPrefs = { heavyWeek: true, conflict: true, logHours: false };
-
-export const getNotificationPrefs = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
-  .handler(async ({ context }): Promise<NotificationPrefs> => {
-    const { data, error } = await context.supabase
-      .from("notification_preferences")
-      .select("heavy_week, conflict, log_hours")
-      .eq("user_id", context.userId)
-      .maybeSingle();
-    if (error) throw publicError(error, "getNotificationPrefs");
-    if (!data) return DEFAULT_PREFS;
-    return {
-      heavyWeek: data.heavy_week,
-      conflict: data.conflict,
-      logHours: data.log_hours,
-    };
-  });
-
-export const saveNotificationPrefs = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .validator((input: unknown) => notificationPrefsSchema.parse(input))
-  .handler(async ({ data, context }) => {
-    const { error } = await context.supabase.from("notification_preferences").upsert(
-      {
-        user_id: context.userId,
-        heavy_week: data.heavyWeek,
-        conflict: data.conflict,
-        log_hours: data.logHours,
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: "user_id" },
-    );
-    if (error) throw publicError(error, "saveNotificationPrefs");
-    return { ok: true };
-  });
-
 /**
  * Minimum cohort size before any aggregate is shown (ADR-0008).
  * LECTURER_MIN_COHORT can raise it; lecturer_cohort_weeks floors it at 8 in

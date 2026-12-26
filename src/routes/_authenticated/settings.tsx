@@ -19,7 +19,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
 import { supabase } from "@/integrations/supabase/client";
 import { MIN_PASSWORD_LENGTH, passwordProblem } from "@/lib/password";
 import {
@@ -27,11 +26,8 @@ import {
   exportMyData,
   getCalendarSource,
   getMyProfile,
-  getNotificationPrefs,
   saveCalendarSource,
-  saveNotificationPrefs,
   syncCalendarNow,
-  type NotificationPrefs,
   type SyncResult,
 } from "@/lib/crunch.functions";
 
@@ -41,46 +37,23 @@ export const Route = createFileRoute("/_authenticated/settings")({
       { title: "Settings — Crunch" },
       {
         name: "description",
-        content:
-          "Update your Brightspace calendar feed, choose when Crunch nudges you, manage your account details and sign out.",
+        content: "Update your Brightspace calendar feed, manage your account details and sign out.",
       },
       { property: "og:title", content: "Settings — Crunch" },
       {
         property: "og:description",
-        content: "Calendar feed, notification preferences and account details.",
+        content: "Calendar feed, password and account details.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
   loader: async () => {
-    const [source, profile, prefs] = await Promise.all([
-      getCalendarSource(),
-      getMyProfile(),
-      getNotificationPrefs(),
-    ]);
-    return { source, profile, prefs };
+    const [source, profile] = await Promise.all([getCalendarSource(), getMyProfile()]);
+    return { source, profile };
   },
   component: SettingsPage,
 });
-
-const notifications: { key: keyof NotificationPrefs; label: string; hint: string }[] = [
-  {
-    key: "heavyWeek",
-    label: "Heavy week ahead",
-    hint: "A nudge on Sunday when the coming week scores Heavy or Brutal.",
-  },
-  {
-    key: "conflict",
-    label: "Same-day clash detected",
-    hint: "Told as soon as a new sync creates a high-stakes clash.",
-  },
-  {
-    key: "logHours",
-    label: "Log your hours",
-    hint: "A reminder to log actual hours after a deadline passes.",
-  },
-];
 
 function formatSynced(iso: string | null | undefined) {
   if (!iso) return "Not synced yet.";
@@ -125,14 +98,11 @@ function toastSyncResult(result: SyncResult | { status: "no_source" }) {
 }
 
 function SettingsPage() {
-  const { source, profile, prefs: loadedPrefs } = Route.useLoaderData();
+  const { source, profile } = Route.useLoaderData();
   const router = useRouter();
   const save = useServerFn(saveCalendarSource);
   const syncNow = useServerFn(syncCalendarNow);
-  const savePrefs = useServerFn(saveNotificationPrefs);
   const [url, setUrl] = useState("");
-  const [prefs, setPrefs] = useState<NotificationPrefs>(loadedPrefs);
-  const [savingPrefs, setSavingPrefs] = useState(false);
   const [saving, setSaving] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const exportData = useServerFn(exportMyData);
@@ -192,21 +162,6 @@ function SettingsPage() {
     } catch {
       toast.error("We couldn't delete your account. Please try again or contact us.");
       setDeleting(false);
-    }
-  }
-
-  async function togglePref(key: keyof NotificationPrefs, value: boolean) {
-    const previous = prefs;
-    const next = { ...prefs, [key]: value };
-    setPrefs(next);
-    setSavingPrefs(true);
-    try {
-      await savePrefs({ data: next });
-    } catch {
-      setPrefs(previous);
-      toast.error("We couldn't save that preference. Please try again.");
-    } finally {
-      setSavingPrefs(false);
     }
   }
 
@@ -330,35 +285,6 @@ function SettingsPage() {
                 {syncing ? "Syncing…" : "Sync now"}
               </Button>
             ) : null}
-          </div>
-        </section>
-
-        <section className="surface-card animate-rise rounded-2xl p-6">
-          <h2 className="font-display text-lg font-semibold">Notifications</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Coming soon. Your choices are saved now, but Crunch doesn&apos;t send notifications yet
-            during the pilot.
-          </p>
-          <div className="mt-4 divide-y divide-border/70">
-            {notifications.map((n) => (
-              <div key={n.key} className="flex items-start justify-between gap-6 py-4">
-                <div>
-                  <p id={`pref-${n.key}`} className="text-sm font-medium">
-                    {n.label}
-                  </p>
-                  <p id={`pref-${n.key}-hint`} className="mt-1 text-sm text-muted-foreground">
-                    {n.hint}
-                  </p>
-                </div>
-                <Switch
-                  aria-labelledby={`pref-${n.key}`}
-                  aria-describedby={`pref-${n.key}-hint`}
-                  checked={prefs[n.key]}
-                  disabled={savingPrefs}
-                  onCheckedChange={(value) => void togglePref(n.key, value)}
-                />
-              </div>
-            ))}
           </div>
         </section>
 
