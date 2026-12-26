@@ -11,6 +11,14 @@ Start here. Each document has one job; if you can't find something, it probably 
 5. [AGENTS.md](../AGENTS.md): conventions every change must follow, and the security model.
 6. [CONTRIBUTING.md](../CONTRIBUTING.md): branches, reviews, tests, migrations, and how docs are kept current.
 
+## Guides
+
+| Document                                       | Use it when                                               | Owner   |
+| ---------------------------------------------- | --------------------------------------------------------- | ------- |
+| [guides/local-setup.md](guides/local-setup.md) | Running Crunch on your machine                            | Mmoloki |
+| [guides/testing.md](guides/testing.md)         | Running, writing or debugging a test                      | Mmoloki |
+| [guides/migrations.md](guides/migrations.md)   | Changing the database, or applying a change to production | Mmoloki |
+
 ## Reference
 
 | Document                                                 | Answers                                       | Owner                      |
@@ -35,4 +43,4 @@ Start here. Each document has one job; if you can't find something, it probably 
 
 ## Coming next
 
-Tracked in CRU-50: a testing guide, a migrations guide, a privacy and retention page (after the POPIA decision, CRU-38), and a glossary.
+Tracked in CRU-50: a privacy and retention page (after the POPIA decision, CRU-38) and a glossary.
