@@ -115,10 +115,10 @@ There is one sync code path, `runCalendarSync(calendarSourceId)`, with three cal
 What one sync does:
 
 1. Decrypt the saved feed URL and check it against the allow-list again.
-2. Fetch it: HTTPS only, 15-second timeout, at most 3 redirects (each re-checked), 5 MB cap.
+2. Fetch it: HTTPS only, 15-second timeout, at most 3 redirects (each re-checked), 5 MB cap. A feed cut off before `END:VCALENDAR` counts as `unreachable` and changes nothing.
 3. Parse the `VEVENT`s, group them into courses, and classify each by title (exam, essay, quiz, problem set, reading, other) with default hours and stakes.
 4. Upsert all courses in one call and all events in another. The upsert never touches `actual_hours_logged` or `completed_at`.
-5. Remove synced events that have left the feed, unless the student logged hours on them or completed them. Lecturer-added events are never removed, and an empty feed deletes nothing.
+5. Remove synced events that have left the feed, unless the student logged hours on them or completed them. Lecturer-added events are never removed, an empty feed deletes nothing, and an event that is still in the feed but can't be read is kept.
 6. Return `ok`, `invalid_url`, `unreachable`, `empty` or `cooldown`.
 
 The nightly run records totals, failing sources and duration in `sync_runs` (kept 90 days). Failures log `[cron-sync] ATTENTION`, and email the team once `RESEND_API_KEY` and `SYNC_ALERT_TO` are set. Each run also pings Healthchecks.io when `HEALTHCHECK_SYNC_URL` is set (start, then success or fail), so a night that never ran or never finished emails the team too. The runbook's "Checking the nightly sync" section has the queries.

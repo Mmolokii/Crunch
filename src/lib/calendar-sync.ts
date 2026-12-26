@@ -10,10 +10,16 @@
  */
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { decryptIcsUrl } from "@/lib/ics-encryption";
-import { classifyEvent, parseIcs, type CanonicalEventType } from "@/lib/ics-parser";
+import {
+  classifyEvent,
+  isCompleteFeed,
+  parseIcs,
+  uidsInFeed,
+  type CanonicalEventType,
+} from "@/lib/ics-parser";
 import { isAllowedFeedUrl } from "@/lib/ics-url";
 import { GENERIC_ERROR_MESSAGE, publicError } from "@/lib/server-errors";
-import { dedupeEvents, eventKey, staleEventIds } from "@/lib/sync-plan";
+import { dedupeEvents, eventKey, staleEventIds, unreadableUids } from "@/lib/sync-plan";
 
 export type SyncResult =
   | { status: "ok"; coursesTouched: number; eventsUpserted: number; eventsRemoved: number }
@@ -146,6 +152,9 @@ export async function runCalendarSync(calendarSourceId: string): Promise<SyncRes
   } catch {
     return { status: "invalid_url" };
   }
+  // Cut off partway: a failed fetch, whatever the status code said. Using it
+  // would delete every event after the cut.
+  if (!isCompleteFeed(fetched.body)) return { status: "unreachable" };
 
   const classified = rawEvents
     .map(classifyEvent)
@@ -184,6 +193,7 @@ export async function runCalendarSync(calendarSourceId: string): Promise<SyncRes
   const eventsRemoved = await removeStaleEvents(
     userId,
     new Set(events.map((e) => eventKey(e.courseCode!, e.uid))),
+    unreadableUids(uidsInFeed(fetched.body), rawEvents),
   );
 
   const { error: stampError } = await supabaseAdmin
@@ -201,7 +211,11 @@ export async function runCalendarSync(calendarSourceId: string): Promise<SyncRes
 }
 
 /** Deletes this student's synced events that have left the feed; see staleEventIds for what is kept. */
-async function removeStaleEvents(userId: string, inFeed: Set<string>): Promise<number> {
+async function removeStaleEvents(
+  userId: string,
+  inFeed: Set<string>,
+  unreadable: Set<string>,
+): Promise<number> {
   const { data: rows, error } = await supabaseAdmin
     .from("events")
     .select(
@@ -221,6 +235,7 @@ async function removeStaleEvents(userId: string, inFeed: Set<string>): Promise<n
       completedAt: r.completed_at,
     })),
     inFeed,
+    unreadable,
   );
   // Batched: the ids travel in the query string, and a semester rollover can
   // retire hundreds at once.

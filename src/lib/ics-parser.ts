@@ -132,6 +132,25 @@ export function parseIcs(raw: string): ParsedIcsEvent[] {
   return events.filter((e) => e.uid.length > 0);
 }
 
+/**
+ * False when a feed was cut off partway (CRU-78). The events after the cut are
+ * missing, not cancelled, and nothing else in the response says so.
+ */
+export function isCompleteFeed(raw: string): boolean {
+  const lastLine = unfoldLines(raw.trimEnd()).at(-1) ?? "";
+  return /^END:VCALENDAR$/i.test(lastLine.trim());
+}
+
+/** Every UID the feed mentions, including events too broken for parseIcs to return. */
+export function uidsInFeed(raw: string): Set<string> {
+  const uids = new Set<string>();
+  for (const line of unfoldLines(raw)) {
+    const prop = parsePropertyLine(line);
+    if (prop?.name === "UID" && prop.value) uids.add(unescapeText(prop.value));
+  }
+  return uids;
+}
+
 /** Matches Brightspace's scheduling string in LOCATION, e.g. "Programming 2A PROG6221 2026 FT BCAD0701 EMGPMD Term1 GR01". */
 const COURSE_CODE_PATTERN = /\b([A-Z]{4}\d{4})\b/;
 
