@@ -1,6 +1,7 @@
 version: 2
 updates:
-  - package-ecosystem: "npm" # covers bun.lock
+  # "npm" can't read bun.lock and fails every run (CRU-74).
+  - package-ecosystem: "bun"
     directory: "/"
     schedule:
       interval: "weekly"
