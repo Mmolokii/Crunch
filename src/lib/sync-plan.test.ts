@@ -1,7 +1,13 @@
 import { describe, expect, test } from "bun:test";
 
-import type { ClassifiedEvent } from "./ics-parser";
-import { dedupeEvents, eventKey, staleEventIds, type ExistingEvent } from "./sync-plan";
+import type { ClassifiedEvent, ParsedIcsEvent } from "./ics-parser";
+import {
+  dedupeEvents,
+  eventKey,
+  staleEventIds,
+  unreadableUids,
+  type ExistingEvent,
+} from "./sync-plan";
 
 function classified(uid: string, courseCode: string, title = uid): ClassifiedEvent {
   return {
@@ -46,21 +52,22 @@ describe("dedupeEvents", () => {
 
 describe("staleEventIds", () => {
   const inFeed = new Set([eventKey("PROG6221", "kept")]);
+  const none = new Set<string>();
 
   test("removes a synced event that left the feed and was never touched", () => {
-    expect(staleEventIds([existing({ id: "gone", externalUid: "gone" })], inFeed)).toEqual([
+    expect(staleEventIds([existing({ id: "gone", externalUid: "gone" })], inFeed, none)).toEqual([
       "gone",
     ]);
   });
 
   test("keeps events still in the feed", () => {
-    expect(staleEventIds([existing({ externalUid: "kept" })], inFeed)).toEqual([]);
+    expect(staleEventIds([existing({ externalUid: "kept" })], inFeed, none)).toEqual([]);
   });
 
   test("never removes lecturer-added events", () => {
-    expect(staleEventIds([existing({ externalUid: "gone", source: "manual" })], inFeed)).toEqual(
-      [],
-    );
+    expect(
+      staleEventIds([existing({ externalUid: "gone", source: "manual" })], inFeed, none),
+    ).toEqual([]);
   });
 
   test("never removes an event the student logged hours on or completed", () => {
@@ -71,13 +78,62 @@ describe("staleEventIds", () => {
           existing({ id: "b", externalUid: "gone2", completedAt: "2026-10-01T00:00:00Z" }),
         ],
         inFeed,
+        none,
       ),
     ).toEqual([]);
   });
 
   test("matches on course as well as UID", () => {
     expect(
-      staleEventIds([existing({ id: "x", courseCode: "CLDV6212", externalUid: "kept" })], inFeed),
+      staleEventIds(
+        [existing({ id: "x", courseCode: "CLDV6212", externalUid: "kept" })],
+        inFeed,
+        none,
+      ),
     ).toEqual(["x"]);
+  });
+
+  test("never removes an event that is still in the feed but can't be read (CRU-78)", () => {
+    expect(
+      staleEventIds(
+        [
+          existing({ id: "a", externalUid: "unreadable" }),
+          existing({ id: "b", externalUid: "gone" }),
+        ],
+        inFeed,
+        new Set(["unreadable"]),
+      ),
+    ).toEqual(["b"]);
+  });
+});
+
+describe("unreadableUids", () => {
+  function parsed(overrides: Partial<ParsedIcsEvent>): ParsedIcsEvent {
+    return {
+      uid: "u1",
+      summary: "Task - Due",
+      description: "",
+      location: "Programming 2A PROG6221 2026",
+      dtstart: new Date(0),
+      dtend: null,
+      ...overrides,
+    };
+  }
+
+  test("lists events with no usable date, no course code or no end", () => {
+    const events = [
+      parsed({ uid: "fine" }),
+      parsed({ uid: "no-date", dtstart: null }),
+      parsed({ uid: "no-course", location: "Main hall" }),
+    ];
+    const inFeed = new Set(["fine", "no-date", "no-course", "never-closed"]);
+    expect(unreadableUids(inFeed, events)).toEqual(
+      new Set(["no-date", "no-course", "never-closed"]),
+    );
+  });
+
+  test("a quiz's Available marker is understood, not unreadable", () => {
+    const events = [parsed({ uid: "q", summary: "Quiz 1 - Available", location: "" })];
+    expect(unreadableUids(new Set(["q"]), events)).toEqual(new Set());
   });
 });

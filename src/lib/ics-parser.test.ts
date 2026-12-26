@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
-import { classifyEvent, parseIcs, type ParsedIcsEvent } from "./ics-parser";
+import {
+  classifyEvent,
+  isCompleteFeed,
+  parseIcs,
+  uidsInFeed,
+  type ParsedIcsEvent,
+} from "./ics-parser";
 
 const LOCATION = "Programming 2A PROG6221 2026 FT BCAD0701 EMGPMD Term1 GR01";
 
@@ -85,6 +91,41 @@ describe("parseIcs", () => {
     expect(events).toHaveLength(1);
     expect(events[0]?.uid).toBe("bad-date");
     expect(events[0]?.dtstart).toBeNull();
+  });
+});
+
+describe("isCompleteFeed", () => {
+  const whole = feed(vevent({ UID: "a" }), vevent({ UID: "b" }));
+
+  test("accepts a feed that ends with END:VCALENDAR, with or without trailing blank lines", () => {
+    expect(isCompleteFeed(whole)).toBe(true);
+    expect(isCompleteFeed(`${whole}\r\n\r\n`)).toBe(true);
+    expect(isCompleteFeed(whole.replaceAll("\r\n", "\n"))).toBe(true);
+  });
+
+  test("rejects a feed cut off at any point", () => {
+    for (let end = 0; end < whole.length; end++) {
+      expect(isCompleteFeed(whole.slice(0, end))).toBe(false);
+    }
+  });
+
+  test("isn't fooled by END:VCALENDAR inside an event's text", () => {
+    const cut = feed(vevent({ UID: "a", DESCRIPTION: "END:VCALENDAR" })).split(
+      "\r\nEND:VEVENT",
+    )[0]!;
+    expect(isCompleteFeed(cut)).toBe(false);
+  });
+});
+
+describe("uidsInFeed", () => {
+  test("finds the UID of every event, however broken the rest of it is", () => {
+    const raw = feed(
+      vevent({ UID: "fine", DTSTART: "20260917T215900Z" }),
+      vevent({ UID: "bad-date", DTSTART: "soon" }),
+      "BEGIN:VEVENT\r\nUID:never-closed",
+      vevent({ UID: "fol\r\n ded\\,uid" }),
+    );
+    expect(uidsInFeed(raw)).toEqual(new Set(["fine", "bad-date", "never-closed", "folded,uid"]));
   });
 });
 
