@@ -8,7 +8,8 @@ function isNewSupabaseApiKey(value: string): boolean {
 }
 
 function createSupabaseFetch(supabaseKey: string): typeof fetch {
-  return (input, init) => {
+  // The cast is for Bun's types (used by the tests), where fetch has extra members.
+  return ((input, init) => {
     const headers = new Headers(
       typeof Request !== "undefined" && input instanceof Request ? input.headers : undefined,
     );
@@ -27,7 +28,7 @@ function createSupabaseFetch(supabaseKey: string): typeof fetch {
 
     headers.set("apikey", supabaseKey);
     return fetch(input, { ...init, headers });
-  };
+  }) as typeof fetch;
 }
 
 export const requireSupabaseAuth = createMiddleware({ type: "function" }).server(
